@@ -1,5 +1,5 @@
 /* الواجهة تفتح من الجوال على طول. البيانات دايم من الشيت، ما تنحفظ هنا */
-const C='mateen-warehouse-v32',X='mtn-cdn-1';
+const C='mateen-warehouse-v33',X='mtn-cdn-1';
 self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('mateen-warehouse-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 const keep=(n,r,x)=>{if(x.ok){const y=x.clone();caches.open(n).then(c=>c.put(r,y))}return x};
@@ -8,7 +8,7 @@ const app=async r=>{const c=await caches.open(C),h=await c.match(r);if(h)return 
 /* ملفات الواجهة عليها رقم النسخة، فالمحفوظ منها يكفي */
 const first=async(n,r,o)=>{const c=await caches.open(n);return await c.match(r)||keep(n,r,await fetch(r.url,o))};
 /* الصفحة نفسها من النت، وإذا تأخر نفتح المحفوظة */
-const page=async r=>{const c=await caches.open(C),old=await c.match('./'),net=fetch('./',{cache:'no-cache'}).then(x=>keep(C,'./',x));
+const page=async r=>{const p=new URL(r.url).pathname.includes('/warehouse')?'./warehouse/':'./',c=await caches.open(C),old=await c.match(p),net=fetch(p,{cache:'no-cache'}).then(x=>keep(C,p,x));
  if(!old)return net;net.catch(()=>{});return Promise.race([net.catch(()=>old),new Promise(k=>setTimeout(()=>k(old),900))])};
 self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET')return;
  if(/^(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)$/.test(u.hostname))return e.respondWith(first(X,r));

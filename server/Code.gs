@@ -2,7 +2,7 @@
  * مستودع متين: الربط بين التطبيق والشيت الخاص.
  * ينلصق داخل Apps Script المرتبط بالشيت. ما فيه رموز ولا أسرار: الرموز تنحفظ مشفّرة في إعدادات السكربت.
  */
-var TAB = { items: 'الأصناف', moves: 'الحركات', adj: 'تعديلات الجرد', ser: 'سلاسل الباركود', cnt: 'جرد المسح', plc: 'جرد الأماكن' };
+var TAB = { items: 'الأصناف', moves: 'الحركات', adj: 'تعديلات الجرد', ser: 'سلاسل الباركود', cnt: 'جرد المسح', plc: 'جرد الأماكن', fil: 'صور وتواقيع', apr: 'اعتماد التقارير' };
 var ITEM_COLS = 8;   // الكود، الاسم بالعربي، الاسم بالإنجليزي، التصنيف، الرف، الوحدة، رصيد البداية، السعر
 var MOVE_COLS = 17;  // آخر عمود رقم الطلب، يمنع تكرار الفاتورة لو انقطع النت
 var USERS = { radwan: { can: ['in', 'out'] }, nawas: { can: ['in', 'out'] }, ammar: { can: ['out'] } };
@@ -14,11 +14,23 @@ function doGet() { return out_({ ok: true, app: 'mateen-warehouse' }); }
 function doPost(e) {
   var r;
   try { r = JSON.parse(e.postData.contents); } catch (x) { return out_({ ok: false, err: 'bad_request' }); }
+  if (r.a === 'wait') { try { return out_(wait_(auth_(r.token), r)); } catch (x) { return out_({ ok: false, err: x && x.code ? x.code : 'server' }); } }
   var lock = LockService.getScriptLock();
   try { lock.waitLock(25000); } catch (x) { return out_({ ok: false, err: 'busy' }); }
   try { return out_(route_(r)); }
   catch (x) { return out_(x && x.code ? { ok: false, err: x.code, info: x.info || '' } : { ok: false, err: 'server' }); }
-  finally { SpreadsheetApp.flush(); lock.releaseLock(); }
+  finally { SpreadsheetApp.flush(); if (READS.indexOf(r.a) < 0) bump_(); lock.releaseLock(); }
+}
+
+/* ===== التحديث الفوري: الطلب ينتظر هنا، وأول ما يتسجل شي يرجع على طول ===== */
+var READS = ['sync', 'file', 'login', 'logout', 'pin'], WAIT_MS = 20000;
+function rev_() { return CacheService.getScriptCache().get('rev') || '0'; }
+function bump_() { CacheService.getScriptCache().put('rev', Utilities.getUuid(), 21600); }
+function wait_(u, r) {
+  var end = Date.now() + WAIT_MS, rev = rev_(), o = all_(u), h = sha_(JSON.stringify(o));
+  if (h !== String(r.h || '')) { o.h = h; return o; }        // يلقط حتى التعديل اللي صار في الشيت مباشرة
+  while (Date.now() < end) { Utilities.sleep(600); if (rev_() !== rev) return { ok: true, again: true }; }
+  return { ok: true, same: true };
 }
 
 function route_(r) {
@@ -34,6 +46,9 @@ function route_(r) {
     case 'stock': return stock_(u, r);
     case 'count': return count_(u, r);
     case 'places': return places_(u, r);
+    case 'sign': return sign_(u, r);
+    case 'photo': return photo_(u, r);
+    case 'file': return file_(r);
     case 'pin': return changePin_(u, r);
     case 'logout': props_().deleteProperty('t_' + sha_(r.token)); return { ok: true };
   }
@@ -101,7 +116,8 @@ function moves_() {
 }
 function all_(u) {
   return { ok: true, user: u, items: items_(), moves: moves_().map(function (m) { delete m.rid; return m; }),
-    series: series_(), counts: counts_(), places: placeRows_().map(function (x) { return { p: x[0], c: x[1], q: x[3], u: x[4], n: x[5], date: x[6], tm: x[7], by: key_(x[8]) }; }) };
+    series: series_(), counts: counts_(), places: placeRows_().map(function (x) { return { p: x[0], c: x[1], q: x[3], u: x[4], n: x[5], date: x[6], tm: x[7], by: key_(x[8]) }; }),
+    files: files_(), aprs: aprs_() };
 }
 function balance_(code, items, moves) {
   var it = items.filter(function (i) { return i.c === code; })[0], b = it.q || 0;
@@ -336,6 +352,61 @@ function stock_(u, r) {
   var ss = SpreadsheetApp.getActive();
   if (!ss.getSheetByName(TAB.adj)) { ss.insertSheet(TAB.adj); append_(TAB.adj, [['التاريخ', 'الوقت', 'كود الصنف', 'الصنف', 'من', 'إلى', 'عدّلها']]); }
   append_(TAB.adj, log); column_(7, raw); return all_(u);
+}
+
+/* ===== الصور والتواقيع: محفوظة في الشيت، وتطلع عند كل المستخدمين وكل الأجهزة ===== */
+var CELL = 45000, PARTS = 6;
+function fileRows_() { return rows_(TAB.fil, 2); }              // الاسم، رقم النسخة، وبعدها الصورة مقسّمة على خلايا
+function files_() { var o = {}; fileRows_().forEach(function (x) { if (x[0] && x[1]) o[String(x[0])] = String(x[1]); }); return o; }
+function file_(r) {
+  var at = -1; fileRows_().forEach(function (x, i) { if (String(x[0]) === String(r.k) && x[1]) at = i; });
+  if (at < 0) fail_('not_found');
+  var v = SpreadsheetApp.getActive().getSheetByName(TAB.fil).getRange(at + 2, 1, 1, 2 + PARTS).getValues()[0];
+  return { ok: true, k: String(v[0]), v: String(v[1]), d: v.slice(2).join('') };
+}
+function putFile_(k, d) {
+  if (d && (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(d) || d.length > CELL * PARTS)) fail_('bad_image');
+  var ss = SpreadsheetApp.getActive(), at = -1, row = [k, d ? 'v' + Date.now() : 'x'];
+  for (var i = 0; i < PARTS; i++) row.push(d.slice(i * CELL, (i + 1) * CELL));
+  if (!ss.getSheetByName(TAB.fil)) { ss.insertSheet(TAB.fil); append_(TAB.fil, [['الاسم', 'النسخة', '1', '2', '3', '4', '5', '6']]); ss.getSheetByName(TAB.fil).hideSheet(); }
+  fileRows_().forEach(function (x, j) { if (String(x[0]) === k) at = j; });
+  if (at < 0) append_(TAB.fil, [row]); else ss.getSheetByName(TAB.fil).getRange(at + 2, 1, 1, row.length).setValues([row]);
+}
+function photo_(u, r) {
+  can_(u, 'in');
+  if (!items_().some(function (i) { return i.c === r.c; })) fail_('bad_item');
+  putFile_('ph_' + r.c, String(r.d || '')); return all_(u);
+}
+function aprs_() {   // الشهر، الموقّع، بصمة التقرير، التاريخ، الوقت
+  return rows_(TAB.apr, 5).filter(function (x) { return x[0]; }).map(function (x) {
+    var y = x[0] instanceof Date ? Utilities.formatDate(x[0], TZ, 'yyyy-MM') : String(x[0]).replace(/^شهر /, '');
+    return { ym: y, by: key_(x[1]), key: String(x[2]), date: iso_(x[3]), tm: x[4] instanceof Date ? Utilities.formatDate(x[4], TZ, 'HH:mm') : String(x[4]) };
+  });
+}
+function repKey_(ym) {
+  var s = moves_().filter(function (m) { return !m.x && m.t === 'out' && m.date.slice(0, 7) === ym; })
+    .map(function (m) { return JSON.stringify([m.id, m.code, m.qty, m.party, m.date]); }).sort().join('\n');
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+/* كل واحد يوقّع باسمه هو وبرمزه هو. التوقيع يخص محتوى التقرير وقت التوقيع */
+function sign_(u, r) {
+  gate_();
+  if (['nawas', 'radwan'].indexOf(u) < 0) fail_('not_allowed');
+  if (props_().getProperty('pin_' + u) !== pinHash_(String(r.pin || ''))) miss_();
+  props_().deleteProperty('fails');
+  var ym = String(r.ym); if (!/^\d{4}-\d{2}$/.test(ym)) fail_('bad_request');
+  if (!r.off) {
+    if (r.key !== repKey_(ym)) fail_('changed');
+    if (r.img) putFile_('sig_' + u, String(r.img));
+    else if (!files_()['sig_' + u]) fail_('need_sig');
+  }
+  var ss = SpreadsheetApp.getActive(), at = -1, now = new Date();
+  if (!ss.getSheetByName(TAB.apr)) { ss.insertSheet(TAB.apr); append_(TAB.apr, [['الشهر', 'الموقّع', 'بصمة التقرير', 'التاريخ', 'الوقت']]); }
+  aprs_().forEach(function (x, i) { if (x.ym === ym && x.by === u) at = i; });
+  if (r.off) { if (at >= 0) ss.getSheetByName(TAB.apr).deleteRow(at + 2); return all_(u); }
+  var row = ['شهر ' + ym, NAMES[u], r.key, Utilities.formatDate(now, TZ, 'dd/MM/yyyy'), Utilities.formatDate(now, TZ, 'HH:mm')];
+  if (at < 0) append_(TAB.apr, [row]); else ss.getSheetByName(TAB.apr).getRange(at + 2, 1, 1, 5).setValues([row]);
+  return all_(u);
 }
 
 /* ===== قائمة الشيت: تعيين الرموز ===== */
