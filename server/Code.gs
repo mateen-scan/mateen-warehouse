@@ -222,7 +222,7 @@ function setPlaces_(u, ls) {
     hit[l.c] = 1;
     var i = -1; rows.forEach(function (x, k) { if (x[0] === l.p && x[1] === l.c) i = k; });
     if (l.q === null) { if (i >= 0) rows.splice(i, 1); return; }
-    var row = [l.p, l.c, String(raw[at[l.c]][1]), l.q, l.u, l.n, d, tm, NAMES[u]];
+    var row = [l.p, l.c, String(raw[at[l.c]][1]), l.q, l.u, l.n || (i >= 0 ? rows[i][5] : 0), d, tm, NAMES[u]];   // كم في الواحد ما يضيع لو ما انكتب
     if (i >= 0) rows[i] = row; else rows.push(row);
     rows.forEach(function (x) { if (x[1] === l.c) x[4] = l.u; });          // وحدة الصنف وحدة في كل أماكنه
   });

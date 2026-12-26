@@ -1,4 +1,4 @@
-const VER=35;
+const VER=36;
 /* جهاز عليه نسخة قديمة من تطبيق المسح يفتح له صفحة غلط أول مرة: نحدّث ونعيد الفتح لحالنا */
 if(!document.documentElement.dataset.wh){let n=0;try{n=+sessionStorage.getItem('whfix')||0;sessionStorage.setItem('whfix',n+1)}catch(e){n=9}
  if(n<4)(async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())if(k.startsWith('mateen-warehouse-'))await caches.delete(k)}catch(e){}location.reload()})();
@@ -632,6 +632,10 @@ V.stock=()=>{
  <div class="seg">${tabs.map(([v,k])=>`<button data-tab="${v}" class="${S.tab===v?'on':''}">${t(k)}</button>`).join('')}</div>
  ${!ITEMS.length&&S.tab!=='pallets'?stEmpty():S.tab==='items'?stItems():S.tab==='shelves'?stShelves():S.tab==='pallets'?stPallets():S.tab==='cats'?stCats():S.tab==='labels'?stLabels():stPrice()}`;
 };
+/* كم في الكيس أو الكرتون الواحد: الرقم من الشيت «كم في الواحد»، واسم الوحدة اللي داخل من هنا */
+const INU={'FST-004':['كرتون صغير','small cartons'],'FST-025':['علبة صغيرة','small boxes'],'PKG-011':['شطرطون','tapes'],'ADH-003':['جوز','pairs'],'PKG-012':['رول','rolls'],'ELC-015':['رول','rolls']};
+function inOf(i){const n=(PLACES.find(x=>x.c===i.c&&x.n)||{}).n||0;if(!n||!counted(i))return null;const u=INU[i.c]||['حبة','pcs'];return {n,u:tr(u[0],u[1]),s:Math.round(balance(i.c)*n*100)/100}}
+const pkL=i=>{const p=inOf(i);return p?`<small class="pkn">${tr('كل ','Each ')+esc(iUnit(i.u))} = ${num(p.n)} ${esc(p.u)}</small><small class="pkn t">${tr('الإجمالي','Total')} ${num(p.s)} ${esc(p.u)}</small>`:''};
 const stEmpty=()=>`<div class="card stE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2M7 9v6M10.500 9v6M14 9v6M17 9v6"/></svg><b>${tr('ما فيه أصناف مسجلة للحين','No items recorded yet')}</b><p>${tr('امسح بالجرد أو الاستلام من تطبيق المسح، وكل صنف يطلع هنا مع رفّه وتصنيفه وعدده.','Count or receive with the scan app, and each item shows here with its shelf, category and quantity.')}</p></div>`;
 /* ===== صور الأصناف =====
    صور ثابتة مع ملفات الصفحة، واللي تتغير من الصفحة تنحفظ في قاعدة بياناتها، فما تروح مع التحديث ولا تغيير الجهاز */
@@ -662,7 +666,7 @@ function stItems(){
  </div>
  <div class="cnt">${list.length} ${t('itemsN')}</div>
  <div class="card" style="padding:6px 16px"><div class="tw"><table><thead><tr><th>${t('item')}</th><th>${t('rack')}</th><th>${t('balance')}</th><th>${t('barcode')}</th><th></th></tr></thead><tbody>
- ${list.map(i=>`<tr class="clk" data-item="${i.c}"><td class="iname">${phT(i.c)}<b>${esc(iName(i))}</b><span class="code">MTN-${i.c}</span></td><td>${i.sh==='—'?(l=>l.length?`<b class="rkb" dir="ltr">${esc(l[0].p)}</b>`:'<b>—</b>')(plOf(i.c)):`<b class="rkb" dir="ltr">${esc(i.sh)}</b>`}</td><td>${counted(i)?'<b>'+esc(balTxt(i))+'</b>':`<span class="pill ghost">${t('uncounted')}</span>`}</td><td>${qrCell(i.c)}</td>${ROWGO}</tr>`).join('')||`<tr><td colspan="5" class="muted" style="text-align:center;padding:26px">${t('noRes')}</td></tr>`}
+ ${list.map(i=>`<tr class="clk" data-item="${i.c}"><td class="iname">${phT(i.c)}<b>${esc(iName(i))}</b><span class="code">MTN-${i.c}</span></td><td>${i.sh==='—'?(l=>l.length?`<b class="rkb" dir="ltr">${esc(l[0].p)}</b>`:'<b>—</b>')(plOf(i.c)):`<b class="rkb" dir="ltr">${esc(i.sh)}</b>`}</td><td>${counted(i)?'<b>'+esc(balTxt(i))+'</b>'+pkL(i):`<span class="pill ghost">${t('uncounted')}</span>`}</td><td>${qrCell(i.c)}</td>${ROWGO}</tr>`).join('')||`<tr><td colspan="5" class="muted" style="text-align:center;padding:26px">${t('noRes')}</td></tr>`}
  </tbody></table></div></div>`;
 }
 const GOCHV='<svg class="gochv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -695,7 +699,7 @@ function stShelves(){
 </div>`}
  <div class="card"><div class="ch"><h3>${cur==='—'?tr('أصناف بدون رف','Items with no ROFF'):whole?tr('أصناف ستاند الأرفف '+cur,'ROFF STAND '+cur+' items'):tr('أصناف الرف '+esc(cur),'ROFF '+esc(cur)+' items')}</h3>${rest.includes(cur)?`<span class="cnt">${list.length} ${t('itemsN')}</span>`:`<div class="seg pseg sseg">${[[A,tr('الكل','All'),cnt(A)],...[1,2,3].map(k=>[A+k,A+k,N(i=>i.sh===A+k)])].map(([v,l,n])=>`<button type="button" data-bay="${v}" class="${v===cur?'on':''}" aria-pressed="${v===cur}"><u>${l}</u> <i>${n}</i></button>`).join('')}</div>`}</div>
  <div class="tw"><table><thead><tr><th>${t('item')}</th>${whole?`<th>${t('rack')}</th>`:''}<th>${t('balance')}</th><th>${t('barcode')}</th><th class="rgo"></th></tr></thead><tbody>
- ${list.map((i,ix)=>`${whole&&(!ix||list[ix-1].sh!==i.sh)?`<tr class="grp"><td colspan="5"><div><b dir="ltr">${esc(i.sh)}</b><span>${[tr('الرف اللي فوق','Top'),tr('الرف اللي بالوسط','Middle'),tr('الرف اللي تحت','Bottom')][i.sh[1]-1]}</span><em>${N(y=>y.sh===i.sh)} ${t('itemsN')}</em></div></td></tr>`:''}<tr class="clk" data-item="${i.c}"><td class="iname">${phT(i.c)}<b>${esc(iName(i))}</b><span class="code">MTN-${i.c}</span></td>${whole?`<td>${i.sh==='—'?(l=>l.length?`<b class="rkb" dir="ltr">${esc(l[0].p)}</b>`:'<b>—</b>')(plOf(i.c)):`<b class="rkb" dir="ltr">${esc(i.sh)}</b>`}</td>`:''}<td>${counted(i)?'<b>'+esc(balTxt(i))+'</b>':`<span class="pill ghost">${t('uncounted')}</span>`}</td><td>${qrCell(i.c)}</td>${ROWGO}</tr>`).join('')}
+ ${list.map((i,ix)=>`${whole&&(!ix||list[ix-1].sh!==i.sh)?`<tr class="grp"><td colspan="5"><div><b dir="ltr">${esc(i.sh)}</b><span>${[tr('الرف اللي فوق','Top'),tr('الرف اللي بالوسط','Middle'),tr('الرف اللي تحت','Bottom')][i.sh[1]-1]}</span><em>${N(y=>y.sh===i.sh)} ${t('itemsN')}</em></div></td></tr>`:''}<tr class="clk" data-item="${i.c}"><td class="iname">${phT(i.c)}<b>${esc(iName(i))}</b><span class="code">MTN-${i.c}</span></td>${whole?`<td>${i.sh==='—'?(l=>l.length?`<b class="rkb" dir="ltr">${esc(l[0].p)}</b>`:'<b>—</b>')(plOf(i.c)):`<b class="rkb" dir="ltr">${esc(i.sh)}</b>`}</td>`:''}<td>${counted(i)?'<b>'+esc(balTxt(i))+'</b>'+pkL(i):`<span class="pill ghost">${t('uncounted')}</span>`}</td><td>${qrCell(i.c)}</td>${ROWGO}</tr>`).join('')}
  </tbody></table></div></div></div>`;
 }
 function stCats(){
@@ -709,7 +713,7 @@ function stCats(){
  <div class="bays cats">${cats.map(c=>{const n=ITEMS.filter(i=>i.k===c).length;const p=Math.round(n/max*100);return `<button class="bay ${c===cur?'on':''} ${p>=80?'hot':''}" data-cat="${esc(c)}"><b>${esc(iCat(c))}</b><span>${n} ${t('itemsN')}</span><div class="meter"><i style="width:${p}%"></i></div></button>`}).join('')||`<div class="muted" style="text-align:center;padding:20px">${t('noRes')}</div>`}</div>
  ${cur?`<div class="card"><div class="ch"><h3>${esc(iCat(cur))}</h3><span class="cnt">${list.length} ${t('itemsN')}</span></div>
  <div class="tw"><table><thead><tr><th>${t('item')}</th><th>${t('rack')}</th><th>${t('balance')}</th><th>${t('barcode')}</th><th class="rgo"></th></tr></thead><tbody>
- ${list.map(i=>`<tr class="clk" data-item="${i.c}"><td class="iname">${phT(i.c)}<b>${esc(iName(i))}</b><span class="code">MTN-${i.c}</span></td><td>${i.sh==='—'?(l=>l.length?`<b class="rkb" dir="ltr">${esc(l[0].p)}</b>`:'<b>—</b>')(plOf(i.c)):`<b class="rkb" dir="ltr">${esc(i.sh)}</b>`}</td><td>${counted(i)?'<b>'+esc(balTxt(i))+'</b>':`<span class="pill ghost">${t('uncounted')}</span>`}</td><td>${qrCell(i.c)}</td>${ROWGO}</tr>`).join('')}
+ ${list.map(i=>`<tr class="clk" data-item="${i.c}"><td class="iname">${phT(i.c)}<b>${esc(iName(i))}</b><span class="code">MTN-${i.c}</span></td><td>${i.sh==='—'?(l=>l.length?`<b class="rkb" dir="ltr">${esc(l[0].p)}</b>`:'<b>—</b>')(plOf(i.c)):`<b class="rkb" dir="ltr">${esc(i.sh)}</b>`}</td><td>${counted(i)?'<b>'+esc(balTxt(i))+'</b>'+pkL(i):`<span class="pill ghost">${t('uncounted')}</span>`}</td><td>${qrCell(i.c)}</td>${ROWGO}</tr>`).join('')}
  </tbody></table></div></div>`:''}`;
 }
 /* تبويب ملصقات الباركود: معاينة الملصق نفسه، وفلتر بالستاند والرف، وطباعة المعروض */
@@ -788,7 +792,7 @@ V.item=()=>{
  <div class="ph bkh"><button type="button" class="back" data-tabgo="items" aria-label="${tr('رجوع للأصناف','Back to items')}" title="${tr('رجوع للأصناف','Back to items')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><div><h1 class="pt">${esc(iName(it))}</h1><span class="code" style="font-size:13px">MTN-${it.c}</span></div></div>
  <div class="iband">
   <div class="bc"><span>${t('rack')}</span><b>${(l=>l.length?l.map(x=>`<bdi>${esc(x.p)}</bdi>${l.length>1?` <small>(${num(x.q)})</small>`:''}`).join('، '):esc(it.sh))(plOf(it.c))}</b></div>
-  <div class="bc"><span>${t('balance')}</span><b>${counted(it)?num(balance(it.c)):t('uncounted')}</b></div>
+  <div class="bc"><span>${t('balance')}</span><b>${esc(balTxt(it))}</b>${pkL(it)}</div>
   <div class="bc"><span>${t('category')}</span><b style="font-size:13px">${esc(iCat(it.k))}</b></div>
  </div>
  <div class="grid2">

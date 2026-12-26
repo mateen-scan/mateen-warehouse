@@ -1,5 +1,5 @@
 /* الواجهة تفتح من الجوال على طول. البيانات دايم من الشيت، ما تنحفظ هنا */
-const C='mateen-warehouse-v35',X='mtn-cdn-1';
+const C='mateen-warehouse-v36',X='mtn-cdn-1';
 self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('mateen-warehouse-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 const keep=(n,r,x)=>{if(x.ok){const y=x.clone();caches.open(n).then(c=>c.put(r,y))}return x};
