@@ -1,4 +1,9 @@
-const VER=33;
+const VER=34;
+/* جهاز عليه نسخة قديمة من تطبيق المسح يفتح له صفحة غلط أول مرة: نحدّث ونعيد الفتح لحالنا */
+if(!document.documentElement.dataset.wh){let n=0;try{n=+sessionStorage.getItem('whfix')||0;sessionStorage.setItem('whfix',n+1)}catch(e){n=9}
+ if(n<4)(async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())if(k.startsWith('mateen-warehouse-'))await caches.delete(k)}catch(e){}location.reload()})();
+ throw new Error('reopen')}
+try{sessionStorage.removeItem('whfix')}catch(e){}
 /* ===== مستودع متين — المنطق المشترك لكل النماذج ===== */
 let L='ar';
 const T={
