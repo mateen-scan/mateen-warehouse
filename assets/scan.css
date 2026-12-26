@@ -61,3 +61,7 @@ button.scb{background:rgba(70,74,58,.75)}
 @media(prefers-reduced-motion:reduce){#userPop.umn{animation:none}}
 #userPop.umn{align-items:stretch!important;grid-template-columns:none;max-width:none;min-width:0;border:0}#userPop.umn>button i{border-radius:14px!important;background:#E6EDD6!important;color:#4C5A2C!important;width:44px!important;height:44px!important}#userPop.umn>button i svg{width:24px!important;height:24px!important}#userPop.umn>.umx i{background:#FBE6E1!important;color:#B5311F!important}#userPop .umh small,#userPop.umn>button small{color:#5F6749}
 .scbk{display:flex;align-items:center;gap:8px;height:48px;padding:0 18px 0 20px;border-radius:999px;background:#fff;color:#2B2F1C;font-size:16.5px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}.scbk svg{width:22px;height:22px}html[dir=ltr] .scbk svg{transform:scaleX(-1)}.sct{padding-inline:12px}
+.phI{width:58px;height:58px;border-radius:14px;object-fit:contain;background:#fff;border:1px solid #E1E6D0;flex:none}
+.scx #scanMsg:has(.phI){grid-template-columns:auto auto 1fr auto}.scx #scanMsg:has(.phI) .scsh{min-width:46px;height:46px;font-size:20px;border-radius:13px}
+.ccp{display:flex;align-items:center;gap:8px}.ccp:has(.phI) .scsh{min-width:46px;height:46px;font-size:19px;border-radius:13px}
+.sdoc .phI{display:block;width:100%;height:220px;border:0;margin-bottom:10px}

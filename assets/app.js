@@ -1,4 +1,4 @@
-const VER=31;
+const VER=32;
 /* ===== مستودع متين — المنطق المشترك لكل النماذج ===== */
 let L='ar';
 const T={
@@ -165,7 +165,7 @@ V.doc=()=>{const d=docsOf(MOVES.filter(m=>m.id===S.doc))[0];if(!d)return V.home(
  ${mayDo(d.t)?`<button type="button" class="btn block sbig" data-go1="${d.t}">${tr('مسح فاتورة جديدة','Scan a new invoice')}</button>${d.x?'':`<button type="button" class="btn sec block" data-ivcancel="${esc(d.id)}">${tr('إلغاء هذي الفاتورة','Cancel this invoice')}</button>`}`:''}`};
 V.item=()=>{const it=BY_CODE[S.item];if(!it)return V.home();const l=plOf(it.c);
  return `<div class="ph shd">${BACK}<h1 class="pt">${esc(iName(it))}</h1></div>
- <div class="card sdoc"><p><bdi dir="ltr">MTN-${esc(it.c)}</bdi></p><div class="sl"><span><b>${tr('الرصيد','Balance')}</b></span><strong>${counted(it)?num(balance(it.c)):'—'}<small>${counted(it)?esc(iUnit(it.u)):t('uncounted')}</small></strong></div>
+ <div class="card sdoc">${phI(it.c)}<p><bdi dir="ltr">MTN-${esc(it.c)}</bdi></p><div class="sl"><span><b>${tr('الرصيد','Balance')}</b></span><strong>${counted(it)?num(balance(it.c)):'—'}<small>${counted(it)?esc(iUnit(it.u)):t('uncounted')}</small></strong></div>
  ${l.length?l.map(x=>`<div class="sl"><span><b>${tr('المكان','Place')} <bdi class="rkb" dir="ltr">${esc(x.p)}</bdi></b><em>${tr('آخر جرد','Last count')}</em></span><strong>${num(x.q)}</strong></div>`).join(''):`<div class="sl"><span><b>${tr('المكان','Place')}</b></span><strong>${esc(it.sh)}</strong></div>`}</div>
  <button type="button" class="btn block sbig" data-go1="view">${tr('امسح صنف ثاني','Scan another item')}</button>`};
 /* يبدأ المسح من أول ضغطة */
@@ -222,7 +222,7 @@ document.addEventListener('input',e=>{if(e.target.id==='cQ')plFind(e.target.valu
 function stCount(){const q=load(K_CQ,[]).length+load(K_PQ,[]).length,R=plRows(),ok=mayDo('in'),own=new Set(SERIES.map(x=>x.it)),
  a=SERIES.map(s=>({s,n:cntAll(s.c).size,o:COUNTS.filter(x=>x.o&&x.c.startsWith(s.c+'-')).length})),go1=a.filter(x=>x.n),rest=a.filter(x=>!x.n),oth=R.filter(x=>!own.has(x.c));
  const row=x=>{const s=x.s,left=[];if(x.n&&x.n<s.n){const h=cntAll(s.c);for(let i=1;i<=s.n;i++){const c=String(i).padStart(3,'0');if(!h.has(s.c+'-'+c))left.push(c)}}
-  return `<section class="card ccd ${x.n>=s.n?'full':''}"><b class="scsh" dir="ltr">${esc(s.sh)}</b><div><b>${esc(L==='ar'?s.ar:s.en)}</b><span>${x.n>=s.n?tr('اكتمل ✓','Complete ✓'):x.n?`${tr('باقي','Left')} ${num(s.n-x.n)} ${esc(iUnit(s.u||''))}`:`${num(s.n)} ${esc(iUnit(s.u||''))}`}${x.o?` · ${tr('انصرف','Issued')} ${x.o}`:''}</span></div><strong dir="ltr">${num(x.n)}<small>/ ${num(s.n)}</small></strong><i class="scp"><u style="width:${s.n?x.n/s.n*100:0}%"></u></i>${left.length&&left.length<=60?`<details><summary>${tr('الأرقام الباقية','Numbers left')}</summary><p dir="ltr">${left.map(c=>`<span>${c}</span>`).join('')}</p></details>`:''}</section>`};
+  return `<section class="card ccd ${x.n>=s.n?'full':''}"><span class="ccp">${phI(s.it)}<b class="scsh" dir="ltr">${esc(s.sh)}</b></span><div><b>${esc(L==='ar'?s.ar:s.en)}</b><span>${x.n>=s.n?tr('اكتمل ✓','Complete ✓'):x.n?`${tr('باقي','Left')} ${num(s.n-x.n)} ${esc(iUnit(s.u||''))}`:`${num(s.n)} ${esc(iUnit(s.u||''))}`}${x.o?` · ${tr('انصرف','Issued')} ${x.o}`:''}</span></div><strong dir="ltr">${num(x.n)}<small>/ ${num(s.n)}</small></strong><i class="scp"><u style="width:${s.n?x.n/s.n*100:0}%"></u></i>${left.length&&left.length<=60?`<details><summary>${tr('الأرقام الباقية','Numbers left')}</summary><p dir="ltr">${left.map(c=>`<span>${c}</span>`).join('')}</p></details>`:''}</section>`};
  return `${q?`<div class="cntw" role="status"><b>${q} ${tr('محفوظ بالجوال ولسه ما راح للشيت.','saved on this phone and not sent yet.')}</b>${S.cerr?`<span>${esc(S.cerr)}</span>`:''}<button type="button" class="btn sec" data-cpush>${tr('أرسل الحين','Send now')}</button></div>`:''}
  ${ok?`<button type="button" class="scgo" data-cscan>${SCI}<span>${tr('امسح الباركود','Scan barcode')}</span></button>`:`<p>${tr('الجرد لأمين المستودع.','Counting is for the warehouse keeper.')}</p>`}
  ${go1.length||oth.length?`<h2 class="cch">${tr('انجرد','Counted')}</h2>`+go1.map(row).join('')+oth.map(x=>`<button type="button" class="card ccd" data-psee="${esc(x.p)}" data-cq="${esc(x.c)}"><b class="scsh" dir="ltr">${esc(x.p)}</b><div><b>${esc(iName(BY_CODE[x.c]))}</b><span dir="ltr">MTN-${esc(x.c)}</span></div><strong>${num(x.q)}<small>${esc(iUnit(x.u))}</small></strong></button>`).join(''):''}
@@ -417,6 +417,7 @@ setTimeout(zxStart,200);
 function zxAsk(img,hard){if(zxW)return new Promise(k=>{const id=++zxId;zxQ[id]=k;zxW.postMessage({id,w:img.width,h:img.height,b:img.data.buffer,hard},[img.data.buffer]);setTimeout(()=>{if(zxQ[id]){delete zxQ[id];k(null)}},6000)});
  return zxOK?zxRead(img).then(r=>r&&r.data,()=>null):Promise.resolve(null)}
 const SCI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2M7 9v6M10.500 9v6M14 9v6M17 9v6"/></svg>';
+const PHS=new Set(['ADH-003','BRK-016','ELC-015','FST-004','FST-025','HNG-002','HNG-009','MNF-013','MNF-014','PKG-010','PKG-011','PKG-012','PKG-013']),phI=c=>PHS.has(c)?`<img class="phI" src="assets/items/${c}.jpg" alt="">`:'';
 const K_CAM='mtnw_cam';let scPl='';
 const KBD='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="6" width="19" height="12" rx="2.500"/><path d="M6.500 10h.01M10 10h.01M14 10h.01M17.500 10h.01M8 14h8"/></svg>',
  BULB='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
@@ -436,7 +437,7 @@ function openScan(multi,ty){
  zxStart();
  /* البطاقة اللي تحت: الرف والصنف والعدد */
  const plain=x=>{msg.className='';msg.innerHTML=`<p class="sch">${esc(x)}</p>`},hint=()=>plain(tr('وجّه الكاميرا على الباركود','Point the camera at the barcode'));
- function card(k,o){msg.className='cs '+k;msg.innerHTML=`${o.sh?`<b class="scsh" dir="ltr">${esc(o.sh)}</b>`:''}<div><b>${esc(o.a)}</b>${o.b?`<span>${esc(o.b)}</span>`:''}</div>${o.n!==undefined?`<strong dir="ltr">${esc(String(o.n))}${o.of?`<small>/ ${esc(String(o.of))}</small>`:''}</strong>`:''}${o.of?`<i class="scp"><u style="width:${Math.min(100,o.n/o.of*100)}%"></u></i>`:''}`;
+ function card(k,o){msg.className='cs '+k;msg.innerHTML=`${o.c?phI(o.c):''}${o.sh?`<b class="scsh" dir="ltr">${esc(o.sh)}</b>`:''}<div><b>${esc(o.a)}</b>${o.b?`<span>${esc(o.b)}</span>`:''}</div>${o.n!==undefined?`<strong dir="ltr">${esc(String(o.n))}${o.of?`<small>/ ${esc(String(o.of))}</small>`:''}</strong>`:''}${o.of?`<i class="scp"><u style="width:${Math.min(100,o.n/o.of*100)}%"></u></i>`:''}`;
   wrap.classList.remove('hit','miss');void wrap.offsetWidth;wrap.classList.add(k==='new'?'hit':'miss');clearTimeout(card.t);card.t=setTimeout(()=>wrap.classList.remove('hit','miss'),700)}
  function list(){const n=mode==='count'?[...sess.values()].reduce((a,x)=>a+x.n,0):ty?dr(ty).lines.length:0;
   const rows=mode==='count'?[...sess.values()]:ty?dr(ty).lines.map(l=>({sh:BY_CODE[l.c].sh,a:iName(BY_CODE[l.c]),n:l.q||0})):[];
@@ -458,12 +459,12 @@ function openScan(multi,ty){
   if(z){const nm=L==='ar'?z.s.ar:z.s.en;
    if(mode==='count'){const k=cntAdd(c),n=cntAll(z.s.c).size;if(k==='dup'&&same)return;cntBeep(k==='new');
     if(k==='new'){const o=sess.get(z.s.c)||{sh:z.s.sh,a:nm,n:0};o.n++;sess.delete(z.s.c);sess.set(z.s.c,o)}
-    card(k==='no'?'bad':k,k==='bad'?{a:tr('هذا الرقم مو من الملصقات','Not a printed number'),b:c}:{sh:z.s.sh,a:nm,b:k==='dup'?num3+' · '+tr('محسوب من قبل','already counted'):k==='no'?tr('ما عندك صلاحية الجرد','You cannot count'):num3,n,of:z.s.n});list();return}
+    card(k==='no'?'bad':k,k==='bad'?{a:tr('هذا الرقم مو من الملصقات','Not a printed number'),b:c}:{c:z.s.it,sh:z.s.sh,a:nm,b:k==='dup'?num3+' · '+tr('محسوب من قبل','already counted'):k==='no'?tr('ما عندك صلاحية الجرد','You cannot count'):num3,n,of:z.s.n});list();return}
    const x=ivPack(c,ty);if(x[0]!=='new'&&same)return;cntBeep(x[0]==='new');const l=dr(ty).lines.find(y=>y.c===z.s.it);
-   card(x[0],x[0]==='new'?{sh:z.s.sh,a:nm,b:num3,n:l?l.q:1}:{sh:z.s.sh,a:nm,b:x[1]});list();return}
+   card(x[0],x[0]==='new'?{c:z.s.it,sh:z.s.sh,a:nm,b:num3,n:l?l.q:1}:{c:z.s.it,sh:z.s.sh,a:nm,b:x[1]});list();return}
   if(it){
    if(mode==='count'){const p=scPl||(PLRE.test(it.sh)?it.sh:'');cntBeep(1);openScan.home=false;close();if(p)save(K_CPL,p);p?plQty(c,true):plPick(()=>plQty(c,true));return}
-   const h=dr(ty).lines.find(y=>y.c===c);if(!h)ivAdd(c,ty);cntBeep(1);card('new',{sh:it.sh,a:iName(it),b:h?tr('مضاف، عدّل الكمية في الفاتورة','Added, set the quantity in the invoice'):tr('الكمية تكتبها في الفاتورة','Set the quantity in the invoice'),n:h?h.q:1});list();return}
+   const h=dr(ty).lines.find(y=>y.c===c);if(!h)ivAdd(c,ty);cntBeep(1);card('new',{c,sh:it.sh,a:iName(it),b:h?tr('مضاف، عدّل الكمية في الفاتورة','Added, set the quantity in the invoice'):tr('الكمية تكتبها في الفاتورة','Set the quantity in the invoice'),n:h?h.q:1});list();return}
   if(same)return;cntBeep(0);card('bad',{a:tr('باركود مو معروف','Unknown barcode'),b:c.slice(0,40)})}
  /* القارئ الأول: وسط الصورة أغلب الوقت، ثم كاملة */
  const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
