@@ -1,4 +1,4 @@
-const VER=36;
+const VER=37;
 /* جهاز عليه نسخة قديمة من تطبيق المسح يفتح له صفحة غلط أول مرة: نحدّث ونعيد الفتح لحالنا */
 if(!document.documentElement.dataset.wh){let n=0;try{n=+sessionStorage.getItem('whfix')||0;sessionStorage.setItem('whfix',n+1)}catch(e){n=9}
  if(n<4)(async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())if(k.startsWith('mateen-warehouse-'))await caches.delete(k)}catch(e){}location.reload()})();
@@ -16,7 +16,7 @@ const T={
  totalItems:['إجمالي الأصناف','Total items'], itemsStored:['أصناف المستودع','Stored items'],
  movesToday:['عدد الحركات','Movements'], uncounted:['غير محسوب','Uncounted'],
  uncountedItems:['أصناف غير محسوبة','Uncounted items'], racks:['الأرفف','ROFF'],
- repShort:['التقرير','Report'], scanShort:['مسح','Scan'],
+ repShort:['التقارير','Reports'], scanShort:['مسح','Scan'],
  recvBig:['تسجيل استلام','Receive items'], issueBig:['تسجيل صرف','Issue items'],
  lastMoves:['آخر الحركات','Recent movements'], whMoves:['حركات المستودع','Warehouse movements'],
  viewAll:['عرض الكل','View all'],
@@ -70,13 +70,13 @@ const T={
  cats:['التصنيفات','Categories'], newest:['الأحدث','Newest'], mostMoved:['الأكثر حركة','Most moved'],
  latestItems:['أحدث الأصناف','Latest items'], myCat:['تصنيفي','My tag'],
  overview:['نظرة عامة','Overview'], monthly:['شهري','Monthly'],
- navReport:['تقرير الصرف','Issue report'], repT:['تقرير الصرف الشهري','Monthly Issue Report'],
+ navReport:['التقارير','Reports'], repT:['تقرير الصرف الشهري','Monthly Issue Report'],
  repSub:['مصنع متين للصناعات الخشبية · نظام مستودع المصنع','Mateen Wood Industries · Factory Warehouse System'],
  monthW:['الشهر','Month'], fromTo:['من','From'], toW:['إلى','to'], issuedAt:['أصدر في','Issued at'],
  outMovesN:['حركة صرف','issue moves'], outPcs:['قطعة مصروفة','pieces issued'], destsN:['جهات مستفيدة','destinations'],
  whKeeper:['أمين المستودع','Warehouse keeper'], facMgr:['مدير المصنع','Factory manager'],
  noOut:['لا توجد حركات صرف في هذا الشهر','No issue moves in this month'],
- printRep:['طباعة التقرير','Print report'],
+ printRep:['طباعة التقرير','Print report'], totalAll:['الإجمالي','Total'],
  totMoves:['إجمالي الحركات','Total moves'], totPcs:['إجمالي القطع','Total pieces'],
  dailyIn:['الوارد اليومي','Daily inbound'], toProd:['الصرف للإنتاج','Issue to production'],
  countE3:['جرد الرف E3','Count ROFF E3'], arrange:['ترتيب ستاندات الأرفف','Arrange ROFF STANDS'],
@@ -157,7 +157,11 @@ function monDays(ym){const p=ym.split('-');return new Date(+p[0],+p[1],0).getDat
 /* ===== اعتماد مدير المصنع: التوقيع والرمز محفوظان على جهازه فقط ===== */
 const K_MGR='mtnw_mgr', K_APR='mtnw_approvals';
 const tr=(a,e)=>L==='ar'?a:e;
-const repStr=ym=>MOVES.filter(m=>!m.x&&m.t==='out'&&m.date.slice(0,7)===ym).map(m=>JSON.stringify([m.id,m.code,m.qty,m.party,m.date])).sort().join('\n');
+/* 3 تقارير: صرف واستلام وجرد، وكل واحد له توقيعه */
+const RT=()=>S.rt||'out',rkey=()=>S.rm+(RT()==='out'?'':'-'+RT());
+const dIso=d=>/^\d{4}-/.test(d)?d:String(d).split('/').reverse().join('-');
+const cntRows=ym=>PLACES.filter(x=>dIso(x.date).slice(0,7)===ym&&BY_CODE[x.c]).sort((a,b)=>a.p===b.p?(a.c<b.c?-1:1):a.p<b.p?-1:1);
+const repStr=k=>{const ym=k.slice(0,7),ty=k.slice(8)||'out';return (ty==='cnt'?cntRows(ym).map(x=>JSON.stringify([x.p,x.c,x.q,x.u,x.n])):MOVES.filter(m=>!m.x&&m.t===ty&&m.date.slice(0,7)===ym).map(m=>JSON.stringify([m.id,m.code,m.qty,m.party,m.date]))).sort().join('\n')};
 const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 /* الصور والتواقيع في الشيت: ننزلها مرة لكل نسخة */
 let FILES={},APRS=[],RKEY={};const FD={},FQ={},IMGOK=/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/;
@@ -199,17 +203,17 @@ function sigFromFile(f){return new Promise((ok,no)=>{
 function sigFit(d){if(d.length<44000)return Promise.resolve(d);return new Promise((ok,no)=>{const im=new Image();im.onerror=no;im.onload=()=>{let k=.85,o=d;while(o.length>=44000&&k>.1){const c=document.createElement('canvas');c.width=Math.max(1,im.width*k|0);c.height=Math.max(1,im.height*k|0);c.getContext('2d').drawImage(im,0,0,c.width,c.height);o=c.toDataURL('image/png');k*=.8}ok(o)};im.src=d})}
 function openApproval(who,cancel){
  if(ME!==who)return;
- const W=SGN[who],ym=S.rm,has=!!FILES['sig_'+who],up=!cancel;
+ const W=SGN[who],ym=rkey(),rn={out:['تقرير الصرف ','Issue report '],in:['تقرير الاستلام ','Receiving report '],cnt:['تقرير الجرد ','Count report ']}[RT()],has=!!FILES['sig_'+who],up=!cancel;
  const w=modalBox('ivmd',`<h3>${(cancel?tr('إلغاء توقيع ','Cancel signature: '):tr('توقيع ','Signature: '))+tr(W.ar,W.en)}</h3>
-  <p>${tr('تقرير ','Report ')+monLabel(ym)+(cancel?tr('. يختفي توقيعك من كل الأجهزة.','. Your signature is removed on every device.'):tr('. يطلع توقيعك عند الكل وعلى كل الأجهزة.','. Your signature shows for everyone, on every device.'))}</p>
+  <p>${tr(rn[0],rn[1])+monLabel(S.rm)+(cancel?tr('. يختفي توقيعك من كل الأجهزة.','. Your signature is removed on every device.'):tr('. يطلع توقيعك عند الكل وعلى كل الأجهزة.','. Your signature shows for everyone, on every device.'))}</p>
   <div class="form"><div class="field full"><label for="aP">${tr('رمز دخولك','Your sign-in code')}</label><input id="aP" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>
   ${up&&!has?`<div class="field full"><label for="aF">${tr('صورة توقيعك، مرة وحدة بس وتنحفظ في يوزرك','Your signature image, once only, kept with your user')}</label><input id="aF" type="file" accept="image/*"></div><label class="aprCk"><input id="aC" type="checkbox"> ${tr('أنا '+W.ar+' وأوافق على استخدام توقيعي هنا','I am '+W.en+' and I agree to use my signature here')}</label>`:''}</div>`+mBtns(cancel?tr('إلغاء التوقيع','Cancel signature'):tr('وقّع التقرير','Sign report'),cancel?'red':''),async w=>{
   const g=x=>w.querySelector(x),pin=g('#aP').value;if(!/^\d{6}$/.test(pin))return t('pin4');
-  if(cancel){applyData(await api({a:'sign',off:1,ym,pin}));toast(tr('تم إلغاء التوقيع','Signature cancelled'));return ''}
+  if(cancel){applyData(await api({a:'sign',off:1,ym,pin}));render();toast(tr('تم إلغاء التوقيع','Signature cancelled'));return ''}
   const f=!has&&g('#aF').files[0];if(!f&&!has)return tr('ارفع صورة التوقيع','Add the signature image');
   if(!has&&!g('#aC').checked)return tr('لازم توافق أول','You must agree first');
   let img='';if(f)try{img=await sigFit(await sigFromFile(f))}catch(e){return tr('ما قدرت أقرأ الصورة، جرّب صورة ثانية','Could not read the image, try another')}
-  applyData(await api({a:'sign',ym,pin,img,key:await sha(repStr(ym))}));toast(tr('تم توقيع التقرير','Report signed'));return ''});
+  applyData(await api({a:'sign',ym,pin,img,key:await sha(repStr(ym))}));render();toast(tr('تم توقيع التقرير','Report signed'));return ''});
 }
 /* ===== تقرير الصرف كملف Excel ===== */
 let XLIB=null,DLP=null;
@@ -218,29 +222,34 @@ function xlLib(){
  const get=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=()=>window.ExcelJS?ok():no();e.onerror=no;document.head.appendChild(e)});
  return XLIB=XLIB||get('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js').catch(()=>get('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js')).catch(e=>{XLIB=null;throw e});
 }
-const repRows=ym=>MOVES.filter(m=>!m.x&&m.t==='out'&&m.date.slice(0,7)===ym).sort((a,b)=>a.date<b.date?-1:1);
+const repRows=ym=>RT()==='cnt'?cntRows(ym):MOVES.filter(m=>!m.x&&m.t===RT()&&m.date.slice(0,7)===ym).sort((a,b)=>a.date<b.date?-1:1);
+const repTx=ty=>({
+ out:{nm:tr('تقرير الصرف','Issue report'),ti:t('repT'),mv:t('outMovesN'),pc:t('outPcs'),dn:t('destsN'),no:t('noOut'),pa:t('party'),its:tr('الأصناف المصروفة','Issued items'),top:tr('أكثر الأصناف صرفاً','Top issued items'),ds:tr('الجهات المستفيدة','Destinations')},
+ in:{nm:tr('تقرير الاستلام','Receiving report'),ti:tr('تقرير الاستلام الشهري','Monthly Receiving Report'),mv:tr('حركة استلام','receiving moves'),pc:tr('قطعة مستلمة','pieces received'),dn:tr('جهات مورّدة','suppliers'),no:tr('لا توجد حركات استلام في هذا الشهر','No receiving moves in this month'),pa:tr('المورّد','Supplier'),its:tr('الأصناف المستلمة','Received items'),top:tr('أكثر الأصناف استلاماً','Top received items'),ds:tr('الجهات المورّدة','Suppliers')},
+ cnt:{nm:tr('تقرير الجرد','Count report'),ti:tr('تقرير الجرد الشهري','Monthly Stock Count Report'),no:tr('لا يوجد جرد في هذا الشهر','No stock count in this month')}})[ty];
 async function buildXls(ym){
  await xlLib();
- const rows=repRows(ym),wb=new ExcelJS.Workbook(),ar=L==='ar',F='Arial',G='FF67793F',INK='FF2B2F1C';
- const ws=wb.addWorksheet(tr('تقرير الصرف','Issue report'),{views:[{rightToLeft:ar,showGridLines:false}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2}}});
+ const ty=RT(),TX=repTx(ty),CN=ty==='cnt',rows=repRows(ym),wb=new ExcelJS.Workbook(),ar=L==='ar',F='Arial',G='FF67793F',INK='FF2B2F1C';
+ const ws=wb.addWorksheet(TX.nm,{views:[{rightToLeft:ar,showGridLines:false}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2}}});
  ws.columns=[{width:14},{width:15},{width:17},{width:46},{width:28},{width:12},{width:12}];
  const st=(a,o)=>{const c=ws.getCell(a);c.font=Object.assign({name:F,size:11,color:{argb:INK}},o.font);if(o.al)c.alignment=o.al;if(o.fill)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.fill}};return c};
  const start={vertical:'middle',horizontal:ar?'right':'left',readingOrder:ar?2:1},mid={vertical:'middle',horizontal:'center'};
- ws.mergeCells('A1:E1');st('A1',{font:{size:18,bold:true},al:start}).value=t('repT');ws.getRow(1).height=32;
+ ws.mergeCells('A1:E1');st('A1',{font:{size:18,bold:true},al:start}).value=TX.ti;ws.getRow(1).height=32;
  ws.mergeCells('A2:E2');st('A2',{font:{color:{argb:'FF6B7357'}},al:start}).value=t('repSub');
  const y=+ym.slice(0,4),mo=+ym.slice(5);
  ws.mergeCells('A3:E3');st('A3',{font:{bold:true},al:start}).value=t('monthW')+': '+monLabel(ym)+'   ('+t('fromTo')+' '+fmtD(ym+'-01')+' '+t('toW')+' '+fmtD(ym+'-'+String(monDays(ym)).padStart(2,'0'))+')';
  ws.mergeCells('A4:E4');st('A4',{font:{size:10,color:{argb:'FF6B7357'}},al:start}).value=t('issuedAt')+': '+todayDMY();
  try{const b=await (await fetch('assets/logo-mark.png')).arrayBuffer();ws.addImage(wb.addImage({buffer:b,extension:'png'}),{tl:{col:6.1,row:.2},ext:{width:76,height:76}})}catch(e){}
- const H0=6,heads=[tr('التاريخ','Date'),t('docNo'),t('codeL'),t('item'),t('party'),t('rack'),t('qty')];
+ const H0=6,heads=CN?[t('rack'),t('codeL'),tr('العدد','Count'),t('item'),tr('الوحدة','Unit'),tr('كم في الواحد','Per unit'),t('totalAll')]:[tr('التاريخ','Date'),t('docNo'),t('codeL'),t('item'),TX.pa,t('rack'),t('qty')];
  heads.forEach((h,i)=>{const c=ws.getCell(H0,i+1);c.value=h;c.font={name:F,size:11,bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:G}};c.alignment=mid});ws.getRow(H0).height=26;
  const line={style:'thin',color:{argb:'FFDDE2CB'}};
- rows.forEach((m,k)=>{const it=BY_CODE[m.code],p=m.date.split('-'),R=H0+1+k;
-  [new Date(Date.UTC(+p[0],+p[1]-1,+p[2])),m.id,'MTN-'+m.code,it?iName(it):m.code,m.party,m.shelf||'',m.qty].forEach((v,i)=>{const c=ws.getCell(R,i+1);c.value=v;c.font={name:F,size:11,bold:i===6,color:{argb:INK}};c.alignment=i===3||i===4?start:mid;c.border={bottom:line};if(k%2)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF4F6EC'}}});
-  ws.getCell(R,1).numFmt='dd/mm/yyyy';ws.getCell(R,7).numFmt='#,##0.##';ws.getRow(R).height=21});
- let n=H0+rows.length+1;const sum=rows.reduce((a,m)=>a+m.qty,0);
- if(!rows.length){ws.mergeCells('A'+n+':G'+n);st('A'+n,{font:{color:{argb:'FF6B7357'}},al:mid}).value=t('noOut');ws.getRow(n).height=34;n++}
- else{ws.mergeCells('A'+n+':F'+n);st('A'+n,{font:{bold:true},al:start,fill:'FFDFF0DB'}).value=tr('الإجمالي','Total')+' ('+rows.length+' '+t('outMovesN')+')';
+ rows.forEach((m,k)=>{const it=BY_CODE[CN?m.c:m.code],p=dIso(m.date).split('-'),R=H0+1+k,iu=CN&&(INU[m.c]||['حبة','pcs']);
+  (CN?[m.p,'MTN-'+m.c,m.q,iName(it),iUnit(m.u),m.n?num(m.n)+' '+tr(iu[0],iu[1]):'—',m.n?num(m.q*m.n)+' '+tr(iu[0],iu[1]):num(m.q)+' '+iUnit(m.u)]:[new Date(Date.UTC(+p[0],+p[1]-1,+p[2])),m.id,'MTN-'+m.code,it?iName(it):m.code,m.party,m.shelf||'',m.qty]).forEach((v,i)=>{const c=ws.getCell(R,i+1);c.value=v;c.font={name:F,size:11,bold:i===6,color:{argb:INK}};c.alignment=i===3||i===4?start:mid;c.border={bottom:line};if(k%2)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF4F6EC'}}});
+  if(!CN)ws.getCell(R,1).numFmt='dd/mm/yyyy';ws.getCell(R,CN?3:7).numFmt='#,##0.##';ws.getRow(R).height=21});
+ let n=H0+rows.length+1;const sum=rows.reduce((a,m)=>a+(m.qty||0),0);
+ if(!rows.length){ws.mergeCells('A'+n+':G'+n);st('A'+n,{font:{color:{argb:'FF6B7357'}},al:mid}).value=TX.no;ws.getRow(n).height=34;n++}
+ else if(CN){ws.mergeCells('A'+n+':G'+n);st('A'+n,{font:{bold:true},al:start,fill:'FFDFF0DB'}).value=tr('عدد الأصناف المجرودة: ','Items counted: ')+rows.length;ws.getRow(n).height=25;ws.autoFilter={from:{row:H0,column:1},to:{row:n-1,column:7}};n++}
+ else{ws.mergeCells('A'+n+':F'+n);st('A'+n,{font:{bold:true},al:start,fill:'FFDFF0DB'}).value=tr('الإجمالي','Total')+' ('+rows.length+' '+TX.mv+')';
   const c=st('G'+n,{font:{bold:true},al:mid,fill:'FFDFF0DB'});c.value={formula:'SUM(G'+(H0+1)+':G'+(n-1)+')',result:sum};c.numFmt='#,##0.##';ws.getRow(n).height=25;
   ws.autoFilter={from:{row:H0,column:1},to:{row:n-1,column:7}};n++}
  ws.views=[{rightToLeft:ar,showGridLines:false,state:'frozen',ySplit:H0}];
@@ -248,10 +257,10 @@ async function buildXls(ym){
   ws.mergeCells(a+n+':'+b+n);st(a+n,{font:{size:10,color:{argb:'FF6B7357'}},al:mid}).value=h;
   ws.mergeCells(a+(n+3)+':'+b+(n+3));const c=st(a+(n+3),{font:{bold:true},al:mid});c.value=nm;[a,b].forEach(q=>ws.getCell(q+(n+3)).border={top:{style:'thin',color:{argb:'FF9AA37E'}}})});
  ws.pageSetup.printTitlesRow=H0+':'+H0;
- if(rows.length){
+ if(rows.length&&!CN){
   const w2=wb.addWorksheet(tr('ملخص','Summary'),{views:[{rightToLeft:ar,showGridLines:false}]});w2.columns=[{width:36},{width:14},{width:5},{width:32},{width:14}];
   const grp=f=>Object.entries(rows.reduce((o,m)=>{const k=f(m);o[k]=(o[k]||0)+m.qty;return o},{})).sort((a,b)=>b[1]-a[1]);
-  [[1,tr('الأصناف المصروفة','Issued items'),grp(m=>BY_CODE[m.code]?iName(BY_CODE[m.code]):m.code)],[4,tr('الجهات المستفيدة','Destinations'),grp(m=>m.party)]].forEach(([c0,h,d])=>{
+  [[1,TX.its,grp(m=>BY_CODE[m.code]?iName(BY_CODE[m.code]):m.code)],[4,TX.ds,grp(m=>m.party)]].forEach(([c0,h,d])=>{
    [h,t('qty')].forEach((v,i)=>{const c=w2.getCell(1,c0+i);c.value=v;c.font={name:F,size:11,bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:G}};c.alignment=i?mid:start});
    d.forEach(([k,q],j)=>[k,q].forEach((v,i)=>{const c=w2.getCell(j+2,c0+i);c.value=v;c.font={name:F,size:11,color:{argb:INK}};c.alignment=i?mid:start;c.border={bottom:line};if(i)c.numFmt='#,##0.##'}))});w2.getRow(1).height=24}
  return new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -335,7 +344,7 @@ async function downloadXls(btn,fname,make){
  if(btn.disabled)return;btn.disabled=true;const sp=btn.querySelector('span'),o=sp.textContent;sp.textContent=tr('يجهّز…','Preparing…');
  const done=m=>{btn.disabled=false;sp.textContent=o;m&&toast(m)};
  try{
-  const ym=S.rm,name=fname||tr('تقرير الصرف ','Issue report ')+ym.slice(5)+'-'+ym.slice(0,4)+'.xlsx',blob=await(make?make():buildXls(ym));
+  const ym=S.rm,name=fname||repTx(RT()).nm+' '+ym.slice(5)+'-'+ym.slice(0,4)+'.xlsx',blob=await(make?make():buildXls(ym));
   if(window.claude&&claude.use){
    xlPrep();const d=await Promise.race([DLP,new Promise(k=>setTimeout(()=>k(null),8000))]);
    if(!d){done(tr('التنزيل غير متاح لهذا الحساب هنا','Download is not available for this account here'));return}
@@ -347,8 +356,7 @@ async function downloadXls(btn,fname,make){
 }
 V.report=function(){
  setTimeout(xlPrep);
- const ym=S.rm;
- const rows=MOVES.filter(m=>!m.x&&m.t==='out'&&m.date.slice(0,7)===ym).sort((a,b)=>a.date<b.date?-1:1);
+ const ym=S.rm,ty=RT(),TX=repTx(ty),CN=ty==='cnt',cr=CN?cntRows(ym):[],rows=CN?[]:repRows(ym),rk=rkey();
  const pcs=rows.reduce((a,m)=>a+m.qty,0);
  const dests=[...new Set(rows.map(m=>m.party))].length;
  const d=new Date(), hh=String(d.getHours()%12||12).padStart(2,'0'), mi=String(d.getMinutes()).padStart(2,'0'), ap=d.getHours()<12?'AM':'PM';
@@ -359,37 +367,38 @@ V.report=function(){
  const maxI=topI.length?topI[0][1]:1;
  const tops=Object.entries(byP).sort((a,b)=>b[1]-a[1]);
  return `
+ <div class="seg tshell rty">${[['out',tr('صرف','OUT')],['in',tr('استلام','IN')],['cnt',tr('جرد','Count')]].map(([v,n])=>`<button type="button" data-rt="${v}" class="${ty===v?'on':''}" aria-pressed="${ty===v}">${n}</button>`).join('')}</div>
  <div class="rbar tshell">
   <div class="mon"><button data-rmn="-1">‹</button><b>${monLabel(ym)}</b><button data-rmn="1">›</button></div>
-  <button class="btn" id="btnPrint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg> ${t('printRep')}</button>
+  <button class="btn" id="btnPrint"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7zM17.500 11.200h.01"/></svg> ${t('printRep')}</button>
   <button class="btn sec xl" id="btnXls"><img src="assets/excel-icon.png" alt="" width="25" height="24"> <span>${tr('تنزيل ملف Excel','Download Excel file')}</span></button>
  </div>
  <div class="rep card">
-  <div class="rhd"><div><b>${t('repT')}</b><small>${t('repSub')}</small></div><img src="assets/logo-mark.png" alt=""></div>
+  <div class="rhd"><div><b>${TX.ti}</b><small>${t('repSub')}</small></div><img src="assets/logo-mark.png" alt=""></div>
   <div class="rmeta">
    <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-2px"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg> ${t('monthW')}: ${monLabel(ym)}</span>
    <span class="num">${t('fromTo')} 01/${mm2}/${yy} ${t('toW')} ${last}/${mm2}/${yy}</span>
    <span>${t('issuedAt')}: <b class="num" dir="ltr">${todayDMY()} ${hh}:${mi} ${ap}</b></span>
   </div>
   <div class="rsum">
-   <div><b class="num">${rows.length}</b><span>${t('outMovesN')}</span></div>
-   <div><b class="num">${num(pcs)}</b><span>${t('outPcs')}</span></div>
-   <div><b class="num">${dests}</b><span>${t('destsN')}</span></div>
+   ${(CN?[[new Set(cr.map(x=>x.c)).size,tr('صنف مجرود','items counted')],[COUNTS.filter(x=>dIso(x.date).slice(0,7)===ym).length,tr('باركود ممسوح','barcodes scanned')],[new Set(cr.map(x=>x.p)).size,tr('مكان مجرود','places counted')]]:[[rows.length,TX.mv],[num(pcs),TX.pc],[dests,TX.dn]]).map(([n,l])=>`<div><b class="num">${n}</b><span>${l}</span></div>`).join('')}
   </div>
-  ${rows.length?`<div class="tw"><table><thead><tr><th>${tr('التاريخ','Date')}</th><th>${t('docNo')}</th><th>${t('item')}</th><th>${t('party')}</th><th>${t('qty')}</th></tr></thead><tbody>
+  ${CN&&cr.length?`<div class="tw cntT"><table><thead><tr><th>${t('rack')}</th><th>${t('item')}</th><th>${tr('العدد','Count')}</th><th>${tr('كم في الواحد','Per unit')}</th><th>${tr('الإجمالي','Total')}</th><th>${tr('جردها','Counted by')}</th></tr></thead><tbody>
+  ${cr.map(x=>{const it=BY_CODE[x.c],u=INU[x.c]||['حبة','pcs'],iu=tr(u[0],u[1]);return `<tr class="clk" data-item="${esc(x.c)}"><td><b class="rkb" dir="ltr">${esc(x.p)}</b></td><td>${esc(iName(it))}</td><td><b>${num(x.q)} ${esc(iUnit(x.u))}</b></td><td>${x.n?num(x.n)+' '+esc(iu):'—'}</td><td><b>${x.n?num(x.q*x.n)+' '+esc(iu):'—'}</b></td><td>${USERS[x.by]?esc(tr(USERS[x.by].ar,USERS[x.by].en))+'<br>':''}<span class="num">${fmtD(dIso(x.date))}</span></td></tr>`}).join('')}
+  </tbody></table></div>`:rows.length?`<div class="tw"><table><thead><tr><th>${tr('التاريخ','Date')}</th><th>${t('docNo')}</th><th>${t('item')}</th><th>${TX.pa}</th><th>${t('qty')}</th></tr></thead><tbody>
   ${rows.map(m=>{const it=BY_CODE[m.code];return `<tr class="clk" data-doc="${esc(m.id)}"><td class="num">${fmtD(m.date)}</td><td class="num">${esc(m.id)}</td><td>${it?esc(iName(it)):esc(m.code)}</td><td>${esc(m.party)}</td><td class="num"><b>${num(m.qty)}</b></td></tr>`}).join('')}
-  </tbody></table></div>`:`<div class="muted" style="text-align:center;padding:26px">${t('noOut')}</div>`}
+  </tbody></table></div>`:`<div class="muted" style="text-align:center;padding:26px">${TX.no}</div>`}
   ${rows.length?`<div class="rx">
-   <div class="rxc"><h4><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-2px"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg> ${L==='ar'?'أكثر الأصناف صرفاً':'Top issued items'}</h4>
+   <div class="rxc"><h4><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-2px"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg> ${TX.top}</h4>
     ${topI.map(([c,q])=>{const it=BY_CODE[c];return `<div class="rxb"><div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${it?esc(iName(it)):esc(c)}</span><b class="num">${num(q)}</b></div><div class="m"><i style="width:${Math.round(q/maxI*100)}%"></i></div></div>`}).join('')}
    </div>
-   <div class="rxc"><h4><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M3 21V9l6 4V9l6 4V5l6-2v18z"/><path d="M8 17h2M13 17h2"/></svg> ${L==='ar'?'الجهات المستفيدة':'Destinations'}</h4>
+   <div class="rxc"><h4><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M3 21V9l6 4V9l6 4V5l6-2v18z"/><path d="M8 17h2M13 17h2"/></svg> ${TX.ds}</h4>
     ${tops.map(([p,q])=>`<div class="rxp"><span>${esc(p)}</span><b class="num">${num(q)}</b></div>`).join('')}
    </div>
   </div>`:''}
   <div class="rsign">
-   <span class="sigbox"><span>${t('whKeeper')}</span>${signSlot('nawas',ym,rows)}<small>نواس الأميري</small></span>
-   <span class="sigbox"><span>${t('facMgr')}</span>${signSlot('radwan',ym,rows)}<small>رضوان الرشيد</small></span>
+   <span class="sigbox"><span>${t('whKeeper')}</span>${signSlot('nawas',rk)}<small>نواس الأميري</small></span>
+   <span class="sigbox"><span>${t('facMgr')}</span>${signSlot('radwan',rk)}<small>رضوان الرشيد</small></span>
   </div>
   <span class="rstamp"><svg width="150" height="150" viewBox="0 0 230 230">
    <g fill="none" stroke="#2B4C9B"><circle cx="115" cy="115" r="108" stroke-width="4.5" opacity=".92"/><circle cx="115" cy="115" r="99" stroke-width="1.6" opacity=".92"/><circle cx="115" cy="115" r="62" stroke-width="2" stroke-dasharray="3 4" opacity=".92"/></g>
@@ -628,7 +637,7 @@ V.stock=()=>{
  const tabs=[['items','tabItems'],['cats','tabCats'],['shelves','tabShelves'],['pallets','tabPallets'],['labels','tabLabels'],['price','tabPrice']];
  return `
  <div class="ph"><div><h1 class="pt">${t('stockGuide')}</h1><p class="sub">${S.tab==='pallets'?PALLETS.length+' '+tr('طبلية','pallets'):ITEMS.length+' '+t('itemsN')}</p></div>
- <div class="phb">${S.tab==='items'||S.tab==='price'?`<button type="button" class="btn sec xl" id="btnXlsAll" data-xm="${S.tab==='price'?'price':'stock'}" aria-label="${tr('تنزيل Excel','Download Excel')}" title="${tr('تنزيل Excel','Download Excel')}"><img src="assets/excel-icon.png" alt="" width="25" height="24"> <span>${tr('تنزيل Excel','Download Excel')}</span></button>${upBtn(S.tab==='price'?'price':'stock')}`:''}${S.tab==='pallets'?S.plv==='home'?'':`<button type="button" class="btn sec" data-plp="*">${PRI} <span>${tr('طباعة <span class="wl">ملصقات </span>الطبالي','Print pallet<span class="wl"> label</span>s')}</span></button>`:S.tab==='labels'&&S.lv==='home'?'':`<button class="btn sec" id="btnLabels"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg> ${t('printLabels')}</button>`}</div></div>
+ <div class="phb">${S.tab==='items'||S.tab==='price'?`<button type="button" class="btn sec xl" id="btnXlsAll" data-xm="${S.tab==='price'?'price':'stock'}" aria-label="${tr('تنزيل Excel','Download Excel')}" title="${tr('تنزيل Excel','Download Excel')}"><img src="assets/excel-icon.png" alt="" width="25" height="24"> <span>${tr('تنزيل Excel','Download Excel')}</span></button>${upBtn(S.tab==='price'?'price':'stock')}`:''}${S.tab==='pallets'?S.plv==='home'?'':`<button type="button" class="btn sec" data-plp="*">${PRI} <span>${tr('طباعة <span class="wl">ملصقات </span>الطبالي','Print pallet<span class="wl"> label</span>s')}</span></button>`:S.tab==='labels'&&S.lv==='home'?'':`<button class="btn sec" id="btnLabels"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7zM17.500 11.200h.01"/></svg> ${t('printLabels')}</button>`}</div></div>
  <div class="seg">${tabs.map(([v,k])=>`<button data-tab="${v}" class="${S.tab===v?'on':''}">${t(k)}</button>`).join('')}</div>
  ${!ITEMS.length&&S.tab!=='pallets'?stEmpty():S.tab==='items'?stItems():S.tab==='shelves'?stShelves():S.tab==='pallets'?stPallets():S.tab==='cats'?stCats():S.tab==='labels'?stLabels():stPrice()}`;
 };
@@ -717,7 +726,7 @@ function stCats(){
  </tbody></table></div></div>`:''}`;
 }
 /* تبويب ملصقات الباركود: معاينة الملصق نفسه، وفلتر بالستاند والرف، وطباعة المعروض */
-const LSEL=new Set(),PRI='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>';
+const LSEL=new Set(),PRI='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7zM17.500 11.200h.01"/></svg>';
 const lbFound=()=>{const q=S.ql.trim().toLowerCase();return ITEMS.filter(i=>!q||(i.c+' '+i.ar+' '+i.en+' '+i.sh).toLowerCase().indexOf(q)>-1)};
 const lbIn=(i,f)=>f==='all'||(f.length===1&&f!=='—'?i.sh[0]===f:i.sh===f);
 /* البحث يدوّر في كل الأصناف، وبدون بحث يعرض الستاند المختار */
@@ -1001,6 +1010,7 @@ document.addEventListener('click',e=>{
  const uns=e.target.closest('[data-unsign]');if(uns){openApproval(uns.dataset.unsign,true);return}
  const apb=e.target.closest('[data-apr]');if(apb){openApproval(apb.dataset.apr);return}
  if(e.target.closest('[data-sigsw]')){save('mtnw_sig',load('mtnw_sig',4)===3?4:3);render();return}
+ const rtb=e.target.closest('[data-rt]');if(rtb){S.rt=rtb.dataset.rt;render();return}
  const rmn=e.target.closest('[data-rmn]');if(rmn){const p=S.rm.split('-');let y=+p[0],m=+p[1]+(+rmn.dataset.rmn);if(m<1){m=12;y--}if(m>12){m=1;y++}S.rm=y+'-'+String(m).padStart(2,'0');render();return}
  const pk=e.target.closest('[data-pk]');if(pk){const k=pk.dataset.pk;
   if(k==='⌫')S.pbuf=S.pbuf.slice(0,-1);

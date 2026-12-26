@@ -384,8 +384,10 @@ function aprs_() {   // الشهر، الموقّع، بصمة التقرير، 
   });
 }
 function repKey_(ym) {
-  var s = moves_().filter(function (m) { return !m.x && m.t === 'out' && m.date.slice(0, 7) === ym; })
-    .map(function (m) { return JSON.stringify([m.id, m.code, m.qty, m.party, m.date]); }).sort().join('\n');
+  var mon = ym.slice(0, 7), ty = ym.slice(8) || 'out', s = (ty === 'cnt'
+    ? placeRows_().filter(function (x) { return iso_(x[6]).slice(0, 7) === mon; }).map(function (x) { return JSON.stringify([x[0], x[1], x[3], x[4], x[5]]); })
+    : moves_().filter(function (m) { return !m.x && m.t === ty && m.date.slice(0, 7) === mon; }).map(function (m) { return JSON.stringify([m.id, m.code, m.qty, m.party, m.date]); }))
+    .sort().join('\n');
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
 }
 /* كل واحد يوقّع باسمه هو وبرمزه هو. التوقيع يخص محتوى التقرير وقت التوقيع */
@@ -394,7 +396,7 @@ function sign_(u, r) {
   if (['nawas', 'radwan'].indexOf(u) < 0) fail_('not_allowed');
   if (props_().getProperty('pin_' + u) !== pinHash_(String(r.pin || ''))) miss_();
   props_().deleteProperty('fails');
-  var ym = String(r.ym); if (!/^\d{4}-\d{2}$/.test(ym)) fail_('bad_request');
+  var ym = String(r.ym); if (!/^\d{4}-\d{2}(-in|-cnt)?$/.test(ym)) fail_('bad_request');
   if (!r.off) {
     if (r.key !== repKey_(ym)) fail_('changed');
     if (r.img) putFile_('sig_' + u, String(r.img));
