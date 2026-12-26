@@ -1,4 +1,4 @@
-const VER=34;
+const VER=35;
 /* جهاز عليه نسخة قديمة من تطبيق المسح يفتح له صفحة غلط أول مرة: نحدّث ونعيد الفتح لحالنا */
 if(!document.documentElement.dataset.wh){let n=0;try{n=+sessionStorage.getItem('whfix')||0;sessionStorage.setItem('whfix',n+1)}catch(e){n=9}
  if(n<4)(async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())if(k.startsWith('mateen-warehouse-'))await caches.delete(k)}catch(e){}location.reload()})();
@@ -195,6 +195,8 @@ function sigFromFile(f){return new Promise((ok,no)=>{
   const o=document.createElement('canvas');o.width=x1-x0+1;o.height=y1-y0+1;
   o.getContext('2d').drawImage(c,x0,y0,o.width,o.height,0,0,o.width,o.height);ok(o.toDataURL('image/png'));
  };im.src=u})}
+/* الصورة لازم تكفي خانة وحدة في الشيت */
+function sigFit(d){if(d.length<44000)return Promise.resolve(d);return new Promise((ok,no)=>{const im=new Image();im.onerror=no;im.onload=()=>{let k=.85,o=d;while(o.length>=44000&&k>.1){const c=document.createElement('canvas');c.width=Math.max(1,im.width*k|0);c.height=Math.max(1,im.height*k|0);c.getContext('2d').drawImage(im,0,0,c.width,c.height);o=c.toDataURL('image/png');k*=.8}ok(o)};im.src=d})}
 function openApproval(who,cancel){
  if(ME!==who)return;
  const W=SGN[who],ym=S.rm,has=!!FILES['sig_'+who],up=!cancel;
@@ -206,7 +208,7 @@ function openApproval(who,cancel){
   if(cancel){applyData(await api({a:'sign',off:1,ym,pin}));toast(tr('تم إلغاء التوقيع','Signature cancelled'));return ''}
   const f=!has&&g('#aF').files[0];if(!f&&!has)return tr('ارفع صورة التوقيع','Add the signature image');
   if(!has&&!g('#aC').checked)return tr('لازم توافق أول','You must agree first');
-  let img='';if(f)try{img=await sigFromFile(f)}catch(e){return tr('ما قدرت أقرأ الصورة، جرّب صورة ثانية','Could not read the image, try another')}
+  let img='';if(f)try{img=await sigFit(await sigFromFile(f))}catch(e){return tr('ما قدرت أقرأ الصورة، جرّب صورة ثانية','Could not read the image, try another')}
   applyData(await api({a:'sign',ym,pin,img,key:await sha(repStr(ym))}));toast(tr('تم توقيع التقرير','Report signed'));return ''});
 }
 /* ===== تقرير الصرف كملف Excel ===== */
@@ -642,7 +644,9 @@ async function phSet(c,d){try{const o=await api({a:'photo',c,d});applyData(o);re
 function phPick(c){const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=()=>{const x=f.files[0];if(!x)return;const im=new Image(),u=URL.createObjectURL(x);toast(tr('يحفظ الصورة…','Saving the photo…'));
   im.onerror=()=>toast(tr('ما قدرت أقرأ الصورة، جرّب صورة ثانية','Could not read the image, try another'));
   im.onload=()=>{const z=Math.min(1,700/Math.max(im.width,im.height)),k=document.createElement('canvas');k.width=Math.max(1,im.width*z|0);k.height=Math.max(1,im.height*z|0);const g=k.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,k.width,k.height);g.drawImage(im,0,0,k.width,k.height);URL.revokeObjectURL(u);
-   phSet(c,k.toDataURL('image/jpeg',.82))};im.src=u};f.click()}
+   let q=.82,d=k.toDataURL('image/jpeg',q);while(d.length>=44000&&q>.2){q-=.1;d=k.toDataURL('image/jpeg',q)}
+   if(d.length>=44000){const h=document.createElement('canvas');h.width=k.width*.6|0;h.height=k.height*.6|0;h.getContext('2d').drawImage(k,0,0,h.width,h.height);d=h.toDataURL('image/jpeg',.5)}
+   phSet(c,d)};im.src=u};f.click()}
 document.addEventListener('click',e=>{const a=e.target.closest('[data-ph]'),b=e.target.closest('[data-phx]');if(a||b){e.preventDefault();e.stopPropagation();if(a)phPick(a.dataset.ph);else modalBox('ivmd',`<h3>${tr('تحذف صورة الصنف؟','Remove this photo?')}</h3>`+mBtns(tr('احذف الصورة','Remove photo'),'red'),async()=>{await phSet(b.dataset.phx,'');return ''})}},true);
 
 function stItems(){
